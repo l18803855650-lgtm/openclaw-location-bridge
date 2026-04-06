@@ -1,0 +1,1 @@
+c696578d6be3978c9f0a9c8efbcefb5716c2fa6ee187cd4d9bc830a44c82906d  artifacts/openclaw-location-bridge-debug.apk
