@@ -9,11 +9,16 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+from math import cos, pi, sin, sqrt
 from typing import Any
 
 DEFAULT_BASE_URL = os.getenv("LOCATION_BRIDGE_URL", "http://127.0.0.1:8083")
 DEFAULT_TOKEN = os.getenv("LOCATION_BRIDGE_TOKEN", "")
 DEFAULT_DEVICE_ID = os.getenv("LOCATION_BRIDGE_DEVICE_ID", "")
+
+_A = 6378245.0
+_EE = 0.00669342162296594323
+_PI = pi
 
 
 def http_json(method: str, url: str, token: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -27,23 +32,73 @@ def http_json(method: str, url: str, token: str, payload: dict[str, Any] | None 
         return json.loads(resp.read().decode("utf-8"))
 
 
+def _out_of_china(lon: float, lat: float) -> bool:
+    return not (73.66 < lon < 135.05 and 3.86 < lat < 53.55)
+
+
+def _transform_lat(lon: float, lat: float) -> float:
+    ret = -100.0 + 2.0 * lon + 3.0 * lat + 0.2 * lat * lat + 0.1 * lon * lat + 0.2 * sqrt(abs(lon))
+    ret += (20.0 * sin(6.0 * lon * _PI) + 20.0 * sin(2.0 * lon * _PI)) * 2.0 / 3.0
+    ret += (20.0 * sin(lat * _PI) + 40.0 * sin(lat / 3.0 * _PI)) * 2.0 / 3.0
+    ret += (160.0 * sin(lat / 12.0 * _PI) + 320.0 * sin(lat * _PI / 30.0)) * 2.0 / 3.0
+    return ret
+
+
+def _transform_lon(lon: float, lat: float) -> float:
+    ret = 300.0 + lon + 2.0 * lat + 0.1 * lon * lon + 0.1 * lon * lat + 0.1 * sqrt(abs(lon))
+    ret += (20.0 * sin(6.0 * lon * _PI) + 20.0 * sin(2.0 * lon * _PI)) * 2.0 / 3.0
+    ret += (20.0 * sin(lon * _PI) + 40.0 * sin(lon / 3.0 * _PI)) * 2.0 / 3.0
+    ret += (150.0 * sin(lon / 12.0 * _PI) + 300.0 * sin(lon / 30.0 * _PI)) * 2.0 / 3.0
+    return ret
+
+
+def wgs84_to_gcj02(lat: float, lon: float) -> tuple[float, float]:
+    if _out_of_china(lon, lat):
+        return lat, lon
+    dlat = _transform_lat(lon - 105.0, lat - 35.0)
+    dlon = _transform_lon(lon - 105.0, lat - 35.0)
+    rad_lat = lat / 180.0 * _PI
+    magic = sin(rad_lat)
+    magic = 1 - _EE * magic * magic
+    sqrt_magic = sqrt(magic)
+    dlat = (dlat * 180.0) / (((_A * (1 - _EE)) / (magic * sqrt_magic)) * _PI)
+    dlon = (dlon * 180.0) / ((_A / sqrt_magic) * cos(rad_lat) * _PI)
+    return lat + dlat, lon + dlon
+
+
 def reverse_with_didi(lat: float, lon: float) -> dict[str, Any] | None:
     key = os.getenv("DIDI_MCP_KEY")
     if not key:
         return None
+    gcj_lat, gcj_lon = wgs84_to_gcj02(lat, lon)
     cmd = [
         "mcporter",
         "call",
         f"https://mcp.didichuxing.com/mcp-servers?key={key}",
         "maps_regeocode",
         "--args",
-        json.dumps({"location": f"{lon},{lat}"}, ensure_ascii=False),
+        json.dumps({"location": f"{gcj_lon},{gcj_lat}"}, ensure_ascii=False),
     ]
     try:
         proc = subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=30)
-        return {"raw": proc.stdout.strip()}
+        raw = proc.stdout.strip()
+        parsed = None
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            parsed = None
+        return {
+            "input_wgs84": {"lat": lat, "lon": lon},
+            "converted_gcj02": {"lat": gcj_lat, "lon": gcj_lon},
+            "parsed": parsed,
+            "raw": raw,
+        }
     except Exception as exc:  # noqa: BLE001
-        return {"error": str(exc)}
+        return {
+            "input_wgs84": {"lat": lat, "lon": lon},
+            "converted_gcj02": {"lat": gcj_lat, "lon": gcj_lon},
+            "error": str(exc),
+        }
 
 
 def latest(base_url: str, token: str, device_id: str) -> dict[str, Any]:

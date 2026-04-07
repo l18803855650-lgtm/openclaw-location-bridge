@@ -70,11 +70,14 @@ android-app/app/build/outputs/apk/debug/app-debug.apk
 ```bash
 python3 tools/query_location.py devices --token "$LOCATION_BRIDGE_TOKEN"
 python3 tools/query_location.py request --device-id <device_id> --token "$LOCATION_BRIDGE_TOKEN"
+python3 tools/query_location.py latest --device-id <device_id> --token "$LOCATION_BRIDGE_TOKEN" --reverse
 ```
 
 ## 中文地址 / 真实地址
-这个仓库默认采集的是**真实坐标**。
+这个仓库默认采集的是**真实 GPS 坐标（WGS84）**。
 如果你想让云端 OpenClaw 直接回答“真实中文地址”，可以在服务端或查询脚本侧再接一个逆地理编码服务（例如高德、滴滴，或你自己的地址服务）。
+
+**注意：** 中国大陆常见地图服务（包括滴滴/高德系能力）使用的是 **GCJ-02**。如果你拿手机上传的 WGS84 坐标直接去反解，通常会偏移数百米。这个仓库里的 `tools/query_location.py --reverse` 已经内置 **WGS84 → GCJ-02** 转换，再去做中文地址反解。
 
 ## 安全默认值
 公开版做过脱敏：
