@@ -17,6 +17,8 @@ class LocationEngine(private val context: Context) {
     @SuppressLint("MissingPermission")
     suspend fun acquire(deviceId: String, timeoutMs: Long, precise: Boolean, reason: String): BridgeLocation? = withContext(Dispatchers.Main) {
         val manager = locationManager ?: return@withContext null
+        val requestStartedAt = System.currentTimeMillis()
+        val preciseFreshCutoffMs = requestStartedAt - 2_000L
         val providers = buildList {
             if (manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) add(LocationManager.GPS_PROVIDER)
             if (manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) add(LocationManager.NETWORK_PROVIDER)
@@ -36,7 +38,16 @@ class LocationEngine(private val context: Context) {
         }
 
         val targetAccuracy = if (precise) BuildConfig.DEFAULT_TARGET_ACCURACY_METERS else 50f
+
+        fun isFreshEnough(location: Location): Boolean {
+            if (!precise) return true
+            val fixTime = location.time
+            return fixTime <= 0L || fixTime >= preciseFreshCutoffMs
+        }
+
         fun bestSample(): Location? = samples
+            .asSequence()
+            .filter(::isFreshEnough)
             .sortedWith(
                 compareBy<Location> { if (it.hasAccuracy()) it.accuracy else Float.MAX_VALUE }
                     .thenByDescending { it.time }

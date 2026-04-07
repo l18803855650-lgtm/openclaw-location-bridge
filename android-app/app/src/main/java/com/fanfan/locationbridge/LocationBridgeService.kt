@@ -115,8 +115,9 @@ class LocationBridgeService : Service() {
     }
 
     private suspend fun maybeLightUpload(config: BridgeConfig) {
-        val last = BridgePrefs.loadLastLocation(this)
-        val needsRefresh = last == null || (System.currentTimeMillis() - last.timestamp) >= BuildConfig.DEFAULT_IDLE_UPLOAD_MS
+        val lastUploadWallMs = BridgePrefs.getLastUploadWallMs(this)
+        val needsRefresh = lastUploadWallMs <= 0L ||
+            (System.currentTimeMillis() - lastUploadWallMs) >= BuildConfig.DEFAULT_IDLE_UPLOAD_MS
         if (needsRefresh) {
             performLocate(config, precise = false, reason = "heartbeat", timeoutMs = 12000L)
         }
@@ -179,6 +180,7 @@ class LocationBridgeService : Service() {
         }
 
         BridgePrefs.saveLastLocation(this, enriched)
+        BridgePrefs.setLastUploadWallMs(this, System.currentTimeMillis())
         val accuracyText = enriched.accuracy?.let { "%.1fm".format(it) } ?: "未知"
         setStatus("最近定位：$accuracyText · ${enriched.provider ?: "unknown"}")
         commandId?.let { completeCommand(config, it, "done", "ok") }

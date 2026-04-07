@@ -9,6 +9,7 @@ object BridgePrefs {
     private const val PREFS_NAME = "location_bridge_prefs"
     private const val KEY_CONFIG = "config"
     private const val KEY_LAST_LOCATION = "last_location"
+    private const val KEY_LAST_UPLOAD_WALL_MS = "last_upload_wall_ms"
     private const val KEY_LAST_STATUS = "last_status"
     private const val KEY_SERVICE_ENABLED = "service_enabled"
     private val gson = Gson()
@@ -57,6 +58,12 @@ object BridgePrefs {
 
     fun saveLastLocation(context: Context, location: BridgeLocation) {
         prefs(context).edit().putString(KEY_LAST_LOCATION, gson.toJson(location)).apply()
+    }
+
+    fun getLastUploadWallMs(context: Context): Long = prefs(context).getLong(KEY_LAST_UPLOAD_WALL_MS, 0L)
+
+    fun setLastUploadWallMs(context: Context, value: Long) {
+        prefs(context).edit().putLong(KEY_LAST_UPLOAD_WALL_MS, value).apply()
     }
 
     fun getLastStatus(context: Context): String = prefs(context).getString(KEY_LAST_STATUS, "未启动") ?: "未启动"
